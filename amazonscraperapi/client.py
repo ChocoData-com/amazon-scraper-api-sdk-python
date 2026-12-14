@@ -54,7 +54,7 @@ class AmazonScraperAPI:
         self._client = httpx.Client(
             timeout=timeout,
             headers={
-                "User-Agent": "amazonscraperapi-python/0.1.6",
+                "User-Agent": "amazonscraperapi-python/0.2.0",
             },
         )
 
@@ -67,13 +67,21 @@ class AmazonScraperAPI:
         domain: str = "com",
         language: Optional[str] = None,
         add_html: bool = False,
+        zip_code: Optional[str] = None,
     ) -> dict:
-        """Scrape a single Amazon product by ASIN."""
+        """Scrape a single Amazon product by ASIN.
+
+        ``zip_code`` sets the delivery location (US ZIP ``"10001"``, UK
+        postcode ``"SW1A 1AA"``, DE PLZ ``"10115"``, ...): price, Buy Box,
+        stock and delivery dates as a shopper there sees them. No extra credits.
+        """
         params: dict = {"query": query, "domain": domain}
         if language:
             params["language"] = language
         if add_html:
             params["add_html"] = "true"
+        if zip_code:
+            params["zip_code"] = zip_code
         return self._request("GET", "/api/v1/amazon/product", params=params)
 
     def search(
@@ -84,8 +92,12 @@ class AmazonScraperAPI:
         sort_by: str = "best_match",
         start_page: int = 1,
         pages: int = 1,
+        zip_code: Optional[str] = None,
     ) -> dict:
-        """Amazon keyword search. Returns ranked product listings."""
+        """Amazon keyword search. Returns ranked product listings.
+
+        ``zip_code`` sets the delivery location (not available for search on amazon.fr).
+        """
         params = {
             "query": query,
             "domain": domain,
@@ -93,7 +105,81 @@ class AmazonScraperAPI:
             "start_page": start_page,
             "pages": pages,
         }
+        if zip_code:
+            params["zip_code"] = zip_code
         return self._request("GET", "/api/v1/amazon/search", params=params)
+
+    def offers(
+        self,
+        *,
+        query: str,
+        domain: str = "com",
+        page: Optional[int] = None,
+        all_pages: bool = False,
+        max_pages: Optional[int] = None,
+        condition: Optional[str] = None,
+        prime_only: bool = False,
+        zip_code: Optional[str] = None,
+    ) -> dict:
+        """All sellers' offers for one ASIN (10 per page, 5 credits per page returned).
+
+        ``page`` (1-based) fetches one page; ``all_pages=True`` fetches every
+        page up to ``max_pages`` (1-10, default 10). ``condition`` is ``"new"``
+        or ``"used"``. ``zip_code`` sets the delivery location.
+        """
+        params: dict = {"query": query, "domain": domain}
+        if page is not None:
+            params["page"] = page
+        if all_pages:
+            params["all_pages"] = "true"
+        if max_pages is not None:
+            params["max_pages"] = max_pages
+        if condition:
+            params["condition"] = condition
+        if prime_only:
+            params["prime_only"] = "true"
+        if zip_code:
+            params["zip_code"] = zip_code
+        return self._request("GET", "/api/v1/amazon/offers", params=params)
+
+    def bestsellers(
+        self,
+        *,
+        domain: str = "com",
+        list: str = "best_sellers",
+        category: Optional[str] = None,
+        page: int = 1,
+        country: Optional[str] = None,
+    ) -> dict:
+        """One Best Sellers or New Releases chart page: 50 ranked products.
+
+        ``list`` is ``"best_sellers"`` or ``"new_releases"``. ``category`` takes a
+        browse node id, a department slug, ``slug/node`` or an Amazon chart URL;
+        omit it for the all-departments page. ``page`` is 1 (ranks 1-50) or 2
+        (ranks 51-100). 5 credits per page; partial pages are free.
+        """
+        params: dict = {"domain": domain, "list": list, "page": page}
+        if category:
+            params["category"] = category
+        if country:
+            params["country"] = country
+        return self._request("GET", "/api/v1/amazon/bestsellers", params=params)
+
+    def bestseller_categories(
+        self,
+        *,
+        domain: str = "com",
+        list: str = "best_sellers",
+        category: Optional[str] = None,
+        country: Optional[str] = None,
+    ) -> dict:
+        """Best Sellers departments and subcategories with node ids. Free, cached 24 h."""
+        params: dict = {"domain": domain, "list": list}
+        if category:
+            params["category"] = category
+        if country:
+            params["country"] = country
+        return self._request("GET", "/api/v1/amazon/bestsellers/categories", params=params)
 
     # ---------- Async batch ----------
 
